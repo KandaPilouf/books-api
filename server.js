@@ -1,5 +1,5 @@
 import http from "node:http";
-import { loadBooks } from "./books.js";
+import { loadBooks, saveBooks } from "./books.js";
 
 const port = process.env.PORT ?? 3000;
 
@@ -33,6 +33,62 @@ const server = http.createServer(async (req, res) => {
       }
 
       sendJson(res, 200, book);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/books") {
+
+      function readBody (req) {
+        return new Promise((resolve, reject) => {
+          let body = '';
+          req.on('data', (chunk) => {
+            body += chunk;
+          });
+          req.on('end', () => resolve(body));
+          req.on('error', reject);
+        });
+      }
+
+      async function readJson(req) {
+        const body = await(readBody(req));
+        try{
+          return JSON.parse(body);
+        } catch {
+          return undefined;
+        }
+      }
+
+      function isNonEmptyString(value) {
+        return typeof value === 'string' && value.trim() !== '';
+      }
+
+      function isValidBook(book) {
+        return isNonEmptyString(book?.title) && isNonEmptyString(book?.author);
+      }
+
+      const data = await(readJson(req));
+
+      if(data === undefined){
+        sendJson(res, 400, { error: "invalid json" });
+        return;
+      }
+
+      if(!isValidBook(data)) {
+        sendJson(res, 400, { error: 'title or author are required' });
+        return;
+      }
+
+      const books = await loadBooks(req);
+      const id = books.length === 0 ? 1 : Math.max(...books.map((b) => b.id)) + 1;
+      const book = { id, title: data.title, author: data.author, year: data.year };
+
+      books.push(book);
+
+      await saveBooks(books);
+      
+      res.setHeader('Location', `/books/${id}`);
+
+      sendJson(res, 201, data);
       return;
     }
 
