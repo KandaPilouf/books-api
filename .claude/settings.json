@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node --check books-controller.js)",
+      "Bash(node --check server.js)",
+      "Bash(node \"C:/Users/sami-/AppData/Local/Temp/claude/edf70ad7303fb78c/ff50ed07-b920-4e1f-9930-06854f59f76a/scratchpad/test-controllers.mjs\")"
+    ]
+  }
+}
