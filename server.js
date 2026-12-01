@@ -39,11 +39,35 @@ async function readJson(req) {
 
 const server = http.createServer(async (req, res) => {
   const { method } = req;
-  const { pathname } = new URL(req.url, "https://localhost");
+  const { pathname, searchParams } = new URL(req.url, "https://localhost");
 
   try {
     if (method === "GET" && pathname === "/books") {
-      const books = await loadBooks();
+      const q = searchParams.get("q");
+      const author = searchParams.get("author");
+      const from = searchParams.get("from");
+
+      let books = await loadBooks();
+
+      if (from && Number.isNaN(Number(from))) {
+        sendJson(res, 400, { error: "from must be a number" });
+        return;
+      }
+
+      if (q) {
+        books = books.filter((b) =>
+          b.title.toLowerCase().includes(q.toLowerCase()),
+        );
+      }
+      if (author) {
+        books = books.filter((b) =>
+          b.author.toLowerCase().includes(author.toLowerCase()),
+        );
+      }
+      if (from) {
+        books = books.filter((b) => b.year >= Number(from));
+      }
+
       sendJson(res, 200, books);
       return;
     }
@@ -176,7 +200,7 @@ const server = http.createServer(async (req, res) => {
 
       res.statusCode = 204;
       res.end();
-      
+
       sendJson(res, 204);
       return;
     }
