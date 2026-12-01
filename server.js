@@ -9,6 +9,34 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isValidBook(book) {
+  return isNonEmptyString(book?.title) && isNonEmptyString(book?.author);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => resolve(body));
+    req.on("error", reject);
+  });
+}
+
+async function readJson(req) {
+  const body = await readBody(req);
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const { method } = req;
   const { pathname } = new URL(req.url, "https://localhost");
@@ -20,15 +48,16 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const parts = pathname.split('/');
+    const parts = pathname.split("/");
+    const isBookPath = parts.length === 3 && parts[1] === "books";
+    const id = Number(parts[2]);
 
-    if (method === 'GET' && parts.length === 3 && parts[1] === 'books') {
-      const id = Number(parts[2]);
+    if (method === "GET" && isBookPath) {
       const books = await loadBooks();
       const book = books.find((b) => b.id === id);
 
-      if (!book){
-        sendJson(res, 400, {error: "book not found"});
+      if (!book) {
+        sendJson(res, 404, { error: "Book not found" });
         return;
       }
 
@@ -36,59 +65,100 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (method === "PUT" && isBookPath) {
+      const data = await readJson(req);
+      if (data === undefined) {
+        sendJson(res, 400, { error: "Invalid JSON" });
+        return;
+      }
+      if (!isValidBook(data)) {
+        sendJson(res, 400, { error: "title and author are required" });
+        return;
+      }
+
+      const books = await loadBooks();
+      const index = books.findIndex((b) => b.id === id);
+      if (index === -1) {
+        sendJson(res, 404, { error: "Book not found" });
+        return;
+      }
+
+      const book = {
+        id,
+        title: data.title,
+        author: data.author,
+        year: data.year,
+      };
+      books[index] = book;
+      await saveBooks(books);
+
+      sendJson(res, 200, book);
+      return;
+    }
+
     if (method === "POST" && pathname === "/books") {
+      const data = await readJson(req);
 
-      function readBody (req) {
-        return new Promise((resolve, reject) => {
-          let body = '';
-          req.on('data', (chunk) => {
-            body += chunk;
-          });
-          req.on('end', () => resolve(body));
-          req.on('error', reject);
-        });
-      }
-
-      async function readJson(req) {
-        const body = await(readBody(req));
-        try{
-          return JSON.parse(body);
-        } catch {
-          return undefined;
-        }
-      }
-
-      function isNonEmptyString(value) {
-        return typeof value === 'string' && value.trim() !== '';
-      }
-
-      function isValidBook(book) {
-        return isNonEmptyString(book?.title) && isNonEmptyString(book?.author);
-      }
-
-      const data = await(readJson(req));
-
-      if(data === undefined){
+      if (data === undefined) {
         sendJson(res, 400, { error: "invalid json" });
         return;
       }
 
-      if(!isValidBook(data)) {
-        sendJson(res, 400, { error: 'title or author are required' });
+      if (!isValidBook(data)) {
+        sendJson(res, 400, { error: "title or author are required" });
         return;
       }
 
       const books = await loadBooks(req);
-      const id = books.length === 0 ? 1 : Math.max(...books.map((b) => b.id)) + 1;
-      const book = { id, title: data.title, author: data.author, year: data.year };
+      const id =
+        books.length === 0 ? 1 : Math.max(...books.map((b) => b.id)) + 1;
+      const book = {
+        id,
+        title: data.title,
+        author: data.author,
+        year: data.year,
+      };
 
       books.push(book);
 
       await saveBooks(books);
-      
-      res.setHeader('Location', `/books/${id}`);
+
+      res.setHeader("Location", `/books/${id}`);
 
       sendJson(res, 201, data);
+      return;
+    }
+
+    if (method === "PATCH" && isBookPath) {
+      const data = await readJson(req);
+      if (data === undefined) {
+        sendJson(res, 400, { error: "Invalid JSON" });
+        return;
+      }
+
+      const books = await loadBooks();
+      const index = books.findIndex((b) => b.id === id);
+      if (index === -1) {
+        sendJson(res, 404, { error: "Book not found" });
+        return;
+      }
+
+      const current = books[index];
+      const book = {
+        id,
+        title: data?.title ?? current.title,
+        author: data?.author ?? current.author,
+        year: data?.year ?? current.year,
+      };
+      if (!isValidBook(book)) {
+        sendJson(res, 400, { error: "title and author are required" });
+        return;
+      }
+
+      books[index] = book;
+      await saveBooks(books);
+
+      sendJson(res, 200, book);
       return;
     }
 
