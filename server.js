@@ -11,50 +11,52 @@ import http from "node:http";
 
 const port = process.env.PORT ?? 3000;
 
+const routes = [
+  { method: "GET", path: "/books", handler: listBooks },
+  { method: "POST", path: "/books", handler: createBook },
+  { method: "GET", path: "/books/:id", handler: getBook },
+  { method: "PUT", path: "/books/:id", handler: replaceBook },
+  { method: "PATCH", path: "/books/:id", handler: updateBook },
+  { method: "DELETE", path: "/books/:id", handler: deleteBook },
+];
+
+function matchPath(pattern, pathname) {
+  const patternParts = pattern.split("/");
+  const pathParts = pathname.split("/");
+
+  if (patternParts.length !== pathParts.length) {
+    return null;
+  }
+
+  const params = {};
+  for (let i = 0; i < patternParts.length; i++) {
+    if (patternParts[i].startsWith(":")) {
+      params[patternParts[i].slice(1)] = pathParts[i];
+    } else if (patternParts[i] !== pathParts[i]) {
+      return null;
+    }
+  }
+  return params;
+}
+
 const server = http.createServer(async (req, res) => {
   const { method } = req;
   const { pathname, searchParams } = new URL(req.url, "https://localhost");
 
   try {
-    if (method === "GET" && pathname === "/books") {
-      req.query = Object.fromEntries(searchParams);
-      await listBooks(req, res);
-      return;
+    for (const route of routes) {
+      if (route.method === req.method) {
+        const params = matchPath(route.path, pathname);
+        if (params) {
+          req.params = params;
+          req.query = Object.fromEntries(searchParams);
+          await route.handler(req, res);
+          return;
+        }
+      }
     }
 
-    const parts = pathname.split("/");
-    const isBookPath = parts.length === 3 && parts[1] === "books";
-
-    if (method === "GET" && isBookPath) {
-      req.params = { id: parts[2] };
-      await getBook(req, res);
-      return;
-    }
-
-    if (method === "PUT" && isBookPath) {
-      req.params = { id: parts[2] };
-      await replaceBook(req, res);
-      return;
-    }
-
-    if (method === "POST" && pathname === "/books") {
-      await createBook(req, res);
-      return;
-    }
-
-    if (method === "PATCH" && isBookPath) {
-      req.params = { id: parts[2] };
-      await updateBook(req, res);
-      return;
-    }
-
-    if (method === "DELETE" && isBookPath) {
-      req.params = { id: parts[2] };
-      await deleteBook(req, res);
-      return;
-    }
-
-    sendJson(res, 404, { error: "Route not found" });
+    throw new HttpError(404, "Route not found");
   } catch (err) {
     if (err instanceof HttpError) {
       sendJson(res, err.status, { error: err.message });
