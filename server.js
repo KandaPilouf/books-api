@@ -162,6 +162,25 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (method === "DELETE" && isBookPath) {
+      const books = await loadBooks();
+      const index = books.findIndex((b) => b.id === id);
+
+      if (index === -1) {
+        sendJson(res, 404, { error: "Id inconnue" });
+        return;
+      }
+
+      books.splice(index, 1);
+      await saveBooks(books);
+
+      res.statusCode = 204;
+      res.end();
+      
+      sendJson(res, 204);
+      return;
+    }
+
     sendJson(res, 404, { error: "Route not found" });
   } catch (err) {
     console.log(err);
